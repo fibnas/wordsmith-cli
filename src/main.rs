@@ -2,7 +2,6 @@
 use chrono::Local;
 use clap::Parser;
 use reqwest::blocking;
-use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -11,14 +10,14 @@ use std::path::PathBuf;
 
 /// Word lookup CLI: formal defs, Urban Dict, synonyms/antonyms, logs.
 #[derive(Parser, Debug)]
-#[command(name = "word_talker")]
+#[command(name = "wordsmith-cli")]
 struct Args {
     /// The word to define
     word: String,
 
     /// If formal defs exist, also show Urban Dictionary
     #[arg(long)]
-    include_ud_with_formal: bool,
+    include_ud: bool,
 
     /// Max synonyms
     #[arg(long, default_value_t = 15)]
@@ -33,7 +32,7 @@ struct Args {
     no_log: bool,
 
     /// Directory for log.md and log.jsonl
-    #[arg(long, default_value = "~/.local/share/word_talker")]
+    #[arg(long, default_value = "~/.local/share/wordsmith-cli")]
     log_dir: String,
 }
 
@@ -240,7 +239,7 @@ fn ensure_dir(p: &PathBuf) {
 fn write_markdown_log(dir_path: &PathBuf, row: &str) {
     let path = dir_path.join("log.md");
     if !path.exists() {
-        let header = "# Word Talker Log\n\n| Date | Word | Definition | Synonyms | Antonyms |\n|---|---|---|---|---|\n";
+        let header = "# Wordsmith Log\n\n| Date | Word | Definition | Synonyms | Antonyms |\n|---|---|---|---|---|\n";
         fs::write(&path, header).unwrap();
     }
     let mut f = OpenOptions::new().append(true).open(&path).unwrap();
@@ -267,7 +266,7 @@ fn main() {
     let mut ud_defs = Vec::new();
     let mut ud_ex = String::new();
 
-    if defs.is_empty() || args.include_ud_with_formal {
+    if defs.is_empty() || args.include_ud {
         let (ud, ex) = get_urban_def(&word);
         ud_defs = ud;
         ud_ex = ex;

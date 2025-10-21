@@ -2,6 +2,13 @@
 name = "wordsmith-cli"
 version = "0.1.0"
 edition = "2021"
+description = "CLI dictionary and thesaurus - DictionaryAPI & Urban Dictionary"
+license = "MIT"
+repository = "https://github.com/fibnas/wordsmith-cli"
+categories = ["command-line-utilities"]
+keywords = ["cli", "education", "productivity"]
+readme = "README.md"
+exclude = ["target/", "entries.json", "screenshots/", "assets/"]
 
 [dependencies]
 reqwest = { version = "0.12", features = ["json", "blocking"] }
@@ -12,3 +19,7 @@ tokio = { version = "1", features = ["full"] }
 textwrap = "0.16"
 chrono = "0.4"
 shellexpand = "3.1"
+
+[[bin]]
+name = "wordsmith-cli"
+path = "src/main.rs"
