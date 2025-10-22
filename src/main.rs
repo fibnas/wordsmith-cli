@@ -1,31 +1,42 @@
 // src/main.rs
 use chrono::Local;
 use clap::Parser;
+use gen_alpha_dictionary::dictionary;
 use reqwest::blocking;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
+use std::process::Command;
 
 /// Word lookup CLI: formal defs, Urban Dict, synonyms/antonyms, logs.
 #[derive(Parser, Debug)]
 #[command(name = "wordsmith-cli")]
 struct Args {
     /// The word to define
-    word: String,
+    #[arg(required = false)]
+    word: Option<String>,
 
-    /// If formal defs exist, also show Urban Dictionary
+    /// View the log instead of looking up a word
     #[arg(long)]
-    include_ud: bool,
+    log: bool,
 
-    /// Max synonyms
-    #[arg(long, default_value_t = 15)]
-    max_syn: usize,
+    /// Run formal dictionary lookup
+    #[arg(long)]
+    formal: bool,
 
-    /// Max antonyms
-    #[arg(long, default_value_t = 15)]
-    max_ant: usize,
+    /// Run Urban Dictionary lookup
+    #[arg(long)]
+    urban: bool,
+
+    /// Run thesaurus (synonyms/antonyms)
+    #[arg(long)]
+    thesaurus: bool,
+
+    /// Run Gen Alpha dictionary lookup
+    #[arg(long)]
+    gen_alpha: bool,
 
     /// Do not record this lookup
     #[arg(long)]
@@ -231,6 +242,12 @@ fn datamuse_list(url: &str, cap: usize) -> Vec<String> {
     items.into_iter().map(|(_, w)| w).take(cap).collect()
 }
 
+fn get_gen_alpha_def(word: &str) -> Option<String> {
+    let dict_url = "https://raw.githubusercontent.com/crnicholson/gen_alpha_dictionary/refs/heads/master/dict.json";
+    let dict: Value = dictionary::parse_web_json(dict_url).ok()?;
+    dictionary::define_word(&dict, word).map(|s| s.to_string()).ok()
+}
+
 // ---- Logging ----
 fn ensure_dir(p: &PathBuf) {
     fs::create_dir_all(p).unwrap_or_default();
@@ -260,99 +277,155 @@ fn write_jsonl_log(dir_path: &PathBuf, row: &serde_json::Value) {
 // ---- Main ----
 fn main() {
     let args = Args::parse();
-    let word = args.word.trim().to_lowercase();
-
-    let (defs, mut syns, mut ants) = get_formal_defs(&word);
-    let mut ud_defs = Vec::new();
-    let mut ud_ex = String::new();
-
-    if defs.is_empty() || args.include_ud {
-        let (ud, ex) = get_urban_def(&word);
-        ud_defs = ud;
-        ud_ex = ex;
-    }
-
-    if syns.is_empty() {
-        syns.extend(datamuse_list(
-            &format!("https://api.datamuse.com/words?rel_syn={}", word),
-            args.max_syn,
-        ));
-    }
-    if ants.is_empty() {
-        ants.extend(datamuse_list(
-            &format!("https://api.datamuse.com/words?rel_ant={}", word),
-            args.max_ant,
-        ));
-    }
-
-    let bold = "\x1b[1m";
-    let dim = "\x1b[2m";
-    let reset = "\x1b[0m";
-    println!("{bold}Definition of \"{word}\":{reset}");
-    if !defs.is_empty() {
-        for (i, line) in defs.iter().enumerate() {
-            println!("  {}. {}", i + 1, line);
+    if args.log {
+        let log_dir = shellexpand::tilde(&args.log_dir).to_string();
+        let log_path = PathBuf::from(log_dir).join("log.md");
+        if !log_path.exists() {
+            println!("No log found at {}", log_path.display());
+            return;
         }
-    } else if !ud_defs.is_empty() {
-        for (i, line) in ud_defs.iter().enumerate() {
-            println!("  {}. {}", i + 1, line);
+        // Try to run glow with wider width
+        match Command::new("glow").arg("--width").arg("200").arg(&log_path).output() {
+            Ok(output) if output.status.success() => {
+                print!("{}", String::from_utf8_lossy(&output.stdout));
+            }
+            _ => {
+                // Fallback to just printing the file
+                match fs::read_to_string(&log_path) {
+                    Ok(content) => println!("{}", content),
+                    Err(e) => eprintln!("Failed to read log: {}", e),
+                }
+            }
         }
     } else {
-        println!("  (no definition found)");
-    }
+        let word = args.word.as_ref().expect("Word is required unless --log is used").trim().to_lowercase();
 
-    if !ud_ex.is_empty() {
-        println!("\n{bold}Example:{reset}");
-        for ln in ud_ex.lines() {
-            println!("  {}", ln);
+        let run_all = !args.formal && !args.urban && !args.thesaurus && !args.gen_alpha;
+        let run_formal = run_all || args.formal;
+        let run_urban = run_all || args.urban;
+        let run_thesaurus = run_all || args.thesaurus;
+        let run_gen_alpha = run_all || args.gen_alpha;
+
+        let mut defs = Vec::new();
+        let mut syns = HashSet::new();
+        let mut ants = HashSet::new();
+        let mut ud_defs = Vec::new();
+        let mut ud_ex = String::new();
+        let mut gen_alpha_def = None;
+
+        if run_formal {
+            let (d, s, a) = get_formal_defs(&word);
+            defs = d;
+            syns = s;
+            ants = a;
         }
-    }
 
-    let syn_line = syns.iter().cloned().collect::<Vec<_>>().join(", ");
-    let ant_line = ants.iter().cloned().collect::<Vec<_>>().join(", ");
-
-    println!(
-        "\n{bold}Synonyms:{reset}\n  {}",
-        if syn_line.is_empty() {
-            "(none found)".into()
-        } else {
-            syn_line.clone()
+        if run_urban {
+            let (ud, ex) = get_urban_def(&word);
+            ud_defs = ud;
+            ud_ex = ex;
         }
-    );
-    println!(
-        "\n{bold}Antonyms:{reset}\n  {}",
-        if ant_line.is_empty() {
-            "(none found)".into()
-        } else {
-            ant_line.clone()
-        }
-    );
-    println!("\n{dim}Source: dictionaryapi.dev / urbandictionary.com / datamuse.com{reset}");
 
-    if !args.no_log {
-        let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-        let primary_def = defs.get(0).or(ud_defs.get(0)).cloned().unwrap_or_default();
-        let row_md = format!(
-            "| {} | {} | {} | {} | {} |\n",
-            ts,
-            word,
-            primary_def.replace("|", "/"),
-            syn_line.replace("|", "/"),
-            ant_line.replace("|", "/")
+        if run_thesaurus {
+            if syns.is_empty() {
+                syns.extend(datamuse_list(
+                    &format!("https://api.datamuse.com/words?rel_syn={}", word),
+                    15,
+                ));
+            }
+            if ants.is_empty() {
+                ants.extend(datamuse_list(
+                    &format!("https://api.datamuse.com/words?rel_ant={}", word),
+                    15,
+                ));
+            }
+        }
+
+        if run_gen_alpha {
+            gen_alpha_def = get_gen_alpha_def(&word);
+        }
+
+        let bold = "\x1b[1m";
+        let dim = "\x1b[2m";
+        let reset = "\x1b[0m";
+        println!("{bold}Definition of \"{word}\":{reset}");
+        let mut has_defs = false;
+        if run_formal && !defs.is_empty() {
+            for (i, line) in defs.iter().enumerate() {
+                println!("  {}. {}", i + 1, line);
+            }
+            has_defs = true;
+        }
+        if run_urban && !ud_defs.is_empty() {
+            for (i, line) in ud_defs.iter().enumerate() {
+                println!("  {}. {}", i + 1, line);
+            }
+            has_defs = true;
+        }
+        if run_gen_alpha {
+            if let Some(gen_def) = &gen_alpha_def {
+                println!("  {}", gen_def);
+                has_defs = true;
+            }
+        }
+        if !has_defs {
+            println!("  (no definition found)");
+        }
+
+        if !ud_ex.is_empty() {
+            println!("\n{bold}Example:{reset}");
+            for ln in ud_ex.lines() {
+                println!("  {}", ln);
+            }
+        }
+
+        let syn_line = syns.iter().cloned().collect::<Vec<_>>().join(", ");
+        let ant_line = ants.iter().cloned().collect::<Vec<_>>().join(", ");
+
+        println!(
+            "\n{bold}Synonyms:{reset}\n  {}",
+            if syn_line.is_empty() {
+                "(none found)".into()
+            } else {
+                syn_line.clone()
+            }
         );
-        let row_json = serde_json::json!({
-            "date": ts,
-            "word": word,
-            "definition": primary_def,
-            "synonyms": syn_line,
-            "antonyms": ant_line,
-            "has_formal": !defs.is_empty(),
-            "has_urban": !ud_defs.is_empty()
-        });
-        let log_dir = shellexpand::tilde(&args.log_dir).to_string();
-        let path = PathBuf::from(log_dir);
-        ensure_dir(&path);
-        write_markdown_log(&path, &row_md);
-        write_jsonl_log(&path, &row_json);
+        println!(
+            "\n{bold}Antonyms:{reset}\n  {}",
+            if ant_line.is_empty() {
+                "(none found)".into()
+            } else {
+                ant_line.clone()
+            }
+        );
+        println!("\n{dim}Source: dictionaryapi.dev / urbandictionary.com / datamuse.com{reset}");
+
+        if !args.no_log {
+            let ts = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+            let primary_def = defs.get(0).or(ud_defs.get(0)).or(gen_alpha_def.as_ref()).cloned().unwrap_or_default();
+            let row_md = format!(
+                "| {} | {} | {} | {} | {} |\n",
+                ts,
+                word,
+                primary_def.replace("|", "/"),
+                syn_line.replace("|", "/"),
+                ant_line.replace("|", "/")
+            );
+            let row_json = serde_json::json!({
+                "date": ts,
+                "word": word,
+                "definition": primary_def,
+                "synonyms": syn_line,
+                "antonyms": ant_line,
+                "has_formal": !defs.is_empty(),
+                "has_urban": !ud_defs.is_empty(),
+                "has_gen_alpha": gen_alpha_def.is_some()
+            });
+            let log_dir = shellexpand::tilde(&args.log_dir).to_string();
+            let path = PathBuf::from(log_dir);
+            ensure_dir(&path);
+            write_markdown_log(&path, &row_md);
+            write_jsonl_log(&path, &row_json);
+        }
     }
 }

@@ -19,6 +19,7 @@ tokio = { version = "1", features = ["full"] }
 textwrap = "0.16"
 chrono = "0.4"
 shellexpand = "3.1"
+gen_alpha_dictionary = "0.1.1"
 
 [[bin]]
 name = "wordsmith-cli"
