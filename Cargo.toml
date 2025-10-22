@@ -2,7 +2,7 @@
 name = "wordsmith-cli"
 version = "0.1.0"
 edition = "2021"
-description = "CLI dictionary and thesaurus - DictionaryAPI & Urban Dictionary"
+description = "A Rust-based word lookup tool for the terminal. Fetches definitions from dictionaryapi.dev, slang from Urban Dictionary, synonyms/antonyms from Datamuse, and Gen Alpha meanings from gen_alpha_dictionary. Logs lookups to Markdown and JSONL with timestamps and optional glow rendering. Simple flags, no config, no cache — just fast word data in your shell."
 license = "MIT"
 repository = "https://github.com/fibnas/wordsmith-cli"
 categories = ["command-line-utilities"]
