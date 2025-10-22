@@ -3,7 +3,7 @@
 [![Crates.io](https://img.shields.io/crates/v/wordsmith-cli.svg)](https://crates.io/crates/wordsmith-cli)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-Command‑line word lookup tool with multiple sources: formal dictionary (dictionaryapi.dev), Urban Dictionary, Datamuse (synonyms/antonyms), and a Gen Alpha dictionary. Records your lookups to Markdown/JSONL logs and can render the log with `glow` if available.
+Command‑line word lookup tool with multiple sources: **formal dictionary** (dictionaryapi.dev), **Urban Dictionary**, Datamuse (synonyms/antonyms), and a **Gen Alpha dictionary**. Records your lookups to Markdown/JSONL logs and can render the log with `glow` if available.
 
 ---
 
