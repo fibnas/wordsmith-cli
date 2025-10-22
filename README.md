@@ -97,7 +97,7 @@ wordsmith-cli --no-log ephemeral
 Specify a custom log directory:
 
 ```bash
-wordsmith-cli --log-dir "~/.local/share/wordsmith-cli-test" serendipity
+wordsmith-cli --log-dir "~/.local/share/wordsmith-cli-test"
 ```
 
 View the log (uses `glow --width 200` when available, otherwise prints the file):
